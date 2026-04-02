@@ -22,6 +22,12 @@
             ]
           },
           {
+            "group": "Payments",
+            "pages": [
+              "gr4vy-click-to-pay"
+            ]
+          },
+          {
             "group": "Customization",
             "pages": [
               "essentials/settings",
