@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Checkout – Gr4vy Click to Pay</title>
+    <style>
+      /* ── Reset & base ── */
+      *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          Helvetica, Arial, sans-serif;
+        background: #f5f5f5;
+        color: #111;
+        min-height: 100vh;
+        display: flex;
+        align-items: flex-start;
+        justify-content: center;
+        padding: 40px 16px;
+      }
+
+      /* ── Layout ── */
+      .checkout-wrapper {
+        width: 100%;
+        max-width: 920px;
+        display: grid;
+        grid-template-columns: 1fr 420px;
+        gap: 24px;
+        align-items: start;
+      }
+      @media (max-width: 720px) {
+        .checkout-wrapper { grid-template-columns: 1fr; }
+      }
+
+      /* ── Card panels ── */
+      .panel {
+        background: #fff;
+        border-radius: 12px;
+        box-shadow: 0 1px 4px rgba(0,0,0,.10);
+        padding: 28px;
+      }
+      .panel h2 {
+        font-size: 1rem;
+        font-weight: 600;
+        margin-bottom: 20px;
+        color: #333;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      /* ── Order summary ── */
+      .order-line {
+        display: flex;
+        justify-content: space-between;
+        font-size: 0.9rem;
+        padding: 8px 0;
+        border-bottom: 1px solid #f0f0f0;
+      }
+      .order-line:last-of-type { border-bottom: none; }
+      .order-total {
+        display: flex;
+        justify-content: space-between;
+        font-size: 1rem;
+        font-weight: 700;
+        padding-top: 16px;
+        margin-top: 8px;
+        border-top: 2px solid #111;
+      }
+
+      /* ── Badge strip for active features ── */
+      .feature-badges {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-bottom: 16px;
+      }
+      .badge {
+        font-size: 0.7rem;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        padding: 3px 8px;
+        border-radius: 99px;
+        text-transform: uppercase;
+      }
+      .badge-green  { background: #d1fae5; color: #065f46; }
+      .badge-blue   { background: #dbeafe; color: #1e40af; }
+      .badge-purple { background: #ede9fe; color: #5b21b6; }
+      .badge-orange { background: #ffedd5; color: #9a3412; }
+
+      /* ── Gr4vy container ── */
+      #gr4vy-container {
+        min-height: 120px;
+        border-radius: 8px;
+        overflow: hidden;
+      }
+
+      /* ── Status banner ── */
+      #status-banner {
+        display: none;
+        margin-top: 16px;
+        padding: 12px 16px;
+        border-radius: 8px;
+        font-size: 0.875rem;
+        font-weight: 500;
+      }
+      #status-banner.success {
+        background: #d1fae5;
+        color: #065f46;
+        display: block;
+      }
+      #status-banner.error {
+        background: #fee2e2;
+        color: #991b1b;
+        display: block;
+      }
+
+      /* ── Debug panel ── */
+      details { margin-top: 20px; }
+      summary {
+        cursor: pointer;
+        font-size: 0.8rem;
+        color: #666;
+        user-select: none;
+      }
+      #debug-log {
+        margin-top: 10px;
+        background: #1e1e1e;
+        color: #d4d4d4;
+        font-family: "Courier New", monospace;
+        font-size: 0.75rem;
+        padding: 14px;
+        border-radius: 6px;
+        max-height: 280px;
+        overflow-y: auto;
+        white-space: pre-wrap;
+        word-break: break-all;
+      }
+
+      /* ── Loading spinner ── */
+      .loader {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        color: #666;
+        font-size: 0.875rem;
+        padding: 20px 0;
+      }
+      .spinner {
+        width: 18px;
+        height: 18px;
+        border: 2px solid #e5e7eb;
+        border-top-color: #6366f1;
+        border-radius: 50%;
+        animation: spin 0.7s linear infinite;
+        flex-shrink: 0;
+      }
+      @keyframes spin { to { transform: rotate(360deg); } }
+    </style>
+  </head>
+  <body>
+    <div class="checkout-wrapper">
+
+      <!-- ── Left: Payment panel ── -->
+      <div class="panel">
+        <h2>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+               stroke="currentColor" stroke-width="2" stroke-linecap="round"
+               stroke-linejoin="round">
+            <rect x="1" y="4" width="22" height="16" rx="2" ry="2"/>
+            <line x1="1" y1="10" x2="23" y2="10"/>
+          </svg>
+          Payment
+        </h2>
+
+        <!-- Active-feature badges rendered by JS -->
+        <div class="feature-badges" id="feature-badges"></div>
+
+        <!-- Loading indicator shown while embed initialises -->
+        <div class="loader" id="loader">
+          <div class="spinner"></div>
+          <span>Loading secure payment form…</span>
+        </div>
+
+        <!-- Gr4vy Embed mounts here -->
+        <div id="gr4vy-container"></div>
+
+        <!-- Success / error feedback -->
+        <div id="status-banner"></div>
+
+        <!-- Debug output (expandable) -->
+        <details>
+          <summary>Debug log</summary>
+          <pre id="debug-log"></pre>
+        </details>
+      </div>
+
+      <!-- ── Right: Order summary ── -->
+      <div class="panel">
+        <h2>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+               stroke="currentColor" stroke-width="2" stroke-linecap="round"
+               stroke-linejoin="round">
+            <path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4z"/>
+            <line x1="3" y1="6" x2="21" y2="6"/>
+            <path d="M16 10a4 4 0 01-8 0"/>
+          </svg>
+          Order Summary
+        </h2>
+
+        <div id="cart-lines"></div>
+
+        <div class="order-total">
+          <span>Total</span>
+          <span id="order-total-value"></span>
+        </div>
+      </div>
+
+    </div>
+
+    <!--
+      ══════════════════════════════════════════════════════════════════════════
+      Gr4vy Embed SDK
+      Latest version via jsDelivr CDN (@gr4vy/embed-cdn).
+      Pin to a specific semver (e.g. @2.37.0) in production to avoid surprise
+      breaking changes.
+      ══════════════════════════════════════════════════════════════════════════
+    -->
+    <script src="https://cdn.jsdelivr.net/npm/@gr4vy/embed-cdn@latest/dist/index.js"></script>
+
+    <!-- Your configuration file -->
+    <script src="./config.js"></script>
+
+    <script>
+      // ════════════════════════════════════════════════════════════════════════
+      // Utilities
+      // ════════════════════════════════════════════════════════════════════════
+
+      const debugLog = document.getElementById("debug-log");
+
+      function log(label, data) {
+        const ts = new Date().toISOString().split("T")[1].slice(0, -1);
+        const line = `[${ts}] ${label}` +
+          (data !== undefined ? "\n" + JSON.stringify(data, null, 2) : "");
+        debugLog.textContent = debugLog.textContent
+          ? debugLog.textContent + "\n\n" + line
+          : line;
+        debugLog.scrollTop = debugLog.scrollHeight;
+        console.log(`[Gr4vy] ${label}`, data);
+      }
+
+      function formatCurrency(amount, currency) {
+        return new Intl.NumberFormat("en-US", {
+          style: "currency",
+          currency: currency,
+          minimumFractionDigits: 2,
+        }).format(amount / 100);
+      }
+
+      function showStatus(message, type /* "success" | "error" */) {
+        const banner = document.getElementById("status-banner");
+        banner.textContent = message;
+        banner.className = type;
+      }
+
+      // ════════════════════════════════════════════════════════════════════════
+      // Render order summary from config
+      // ════════════════════════════════════════════════════════════════════════
+
+      function renderOrderSummary() {
+        const container = document.getElementById("cart-lines");
+        const items = gr4vyConfig.cartItems || [];
+
+        if (items.length) {
+          container.innerHTML = items
+            .map(
+              (item) => `
+              <div class="order-line">
+                <span>${item.quantity ? item.quantity + " × " : ""}${item.name}</span>
+                <span>${formatCurrency(
+                  item.unitAmount * (item.quantity || 1),
+                  gr4vyConfig.currency
+                )}</span>
+              </div>`
+            )
+            .join("");
+        } else {
+          container.innerHTML = `
+            <div class="order-line">
+              <span>Order</span>
+              <span>${formatCurrency(gr4vyConfig.amount, gr4vyConfig.currency)}</span>
+            </div>`;
+        }
+
+        document.getElementById("order-total-value").textContent =
+          formatCurrency(gr4vyConfig.amount, gr4vyConfig.currency);
+      }
+
+      // ════════════════════════════════════════════════════════════════════════
+      // Render active-feature badges
+      // ════════════════════════════════════════════════════════════════════════
+
+      function renderFeatureBadges() {
+        const badges = [];
+
+        badges.push({ label: "Click to Pay", cls: "badge-blue" });
+
+        if (gr4vyConfig.fingerprintMode !== "disabled") {
+          badges.push({
+            label:
+              "Device Fingerprint (" + gr4vyConfig.fingerprintMode + ")",
+            cls: "badge-green",
+          });
+        }
+        if (gr4vyConfig.enableTAS) {
+          badges.push({ label: "TAS", cls: "badge-purple" });
+        }
+        if (gr4vyConfig.enableCAM) {
+          badges.push({ label: "3DS / CAM", cls: "badge-orange" });
+        }
+
+        const container = document.getElementById("feature-badges");
+        container.innerHTML = badges
+          .map(
+            (b) =>
+              `<span class="badge ${b.cls}">${b.label}</span>`
+          )
+          .join("");
+      }
+
+      // ════════════════════════════════════════════════════════════════════════
+      // Device Fingerprint Collection
+      //
+      // Gr4vy supports two modes:
+      //   1. Automatic – Gr4vy injects its primary anti-fraud fingerprint
+      //      library for you. The value surfaces at window.gr4vyAntiFraud.f
+      //      and is attached to every transaction automatically.
+      //   2. Custom    – You supply your own pre-collected fingerprint string
+      //      (e.g. from Sift, Kount, Sardine, etc.) via `antiFraudFingerprint`.
+      //      Gr4vy will NOT inject any library and will use your value as-is.
+      // ════════════════════════════════════════════════════════════════════════
+
+      async function resolveFingerprint() {
+        switch (gr4vyConfig.fingerprintMode) {
+          case "custom":
+            if (!gr4vyConfig.customFingerprintValue) {
+              console.warn(
+                "[Gr4vy] fingerprintMode is 'custom' but customFingerprintValue is empty."
+              );
+            }
+            log("Fingerprint mode: custom", {
+              value: gr4vyConfig.customFingerprintValue,
+            });
+            return gr4vyConfig.customFingerprintValue || undefined;
+
+          case "disabled":
+            log("Fingerprint mode: disabled");
+            return undefined; // pass nothing; Gr4vy won't load any library
+
+          case "automatic":
+          default:
+            log(
+              "Fingerprint mode: automatic (Gr4vy manages collection)"
+            );
+            // No action needed – Gr4vy injects its library automatically.
+            // The collected fingerprint is available post-init at:
+            //   window.gr4vyAntiFraud.f
+            return undefined;
+        }
+      }
+
+      // ════════════════════════════════════════════════════════════════════════
+      // Build the Gr4vy setup() options object from config
+      // ════════════════════════════════════════════════════════════════════════
+
+      async function buildEmbedOptions(fingerprint) {
+        const options = {
+          // ── Core ──────────────────────────────────────────────────────────
+          gr4vyId:           gr4vyConfig.gr4vyId,
+          environment:       gr4vyConfig.environment,
+          token:             gr4vyConfig.token,
+          amount:            gr4vyConfig.amount,
+          currency:          gr4vyConfig.currency,
+          country:           gr4vyConfig.country,
+          element:           gr4vyConfig.element,
+
+          // ── Intent & payment method behaviour ────────────────────────────
+          intent:            gr4vyConfig.intent,
+          display:           gr4vyConfig.display,
+          store:             gr4vyConfig.store,
+          requireSecurityCode: gr4vyConfig.requireSecurityCode,
+          ...(gr4vyConfig.paymentSource && {
+            paymentSource:   gr4vyConfig.paymentSource,
+          }),
+
+          // ── Buyer ─────────────────────────────────────────────────────────
+          ...(gr4vyConfig.buyerId && {
+            buyerId:         gr4vyConfig.buyerId,
+          }),
+          ...(gr4vyConfig.buyerExternalIdentifier && {
+            buyerExternalIdentifier: gr4vyConfig.buyerExternalIdentifier,
+          }),
+
+          // ── Order metadata ────────────────────────────────────────────────
+          ...(gr4vyConfig.externalIdentifier && {
+            externalIdentifier: gr4vyConfig.externalIdentifier,
+          }),
+          ...(gr4vyConfig.merchantAccountId && {
+            merchantAccountId: gr4vyConfig.merchantAccountId,
+          }),
+          ...(gr4vyConfig.cartItems?.length && {
+            cartItems:       gr4vyConfig.cartItems,
+          }),
+          ...(Object.keys(gr4vyConfig.metadata || {}).length && {
+            metadata:        gr4vyConfig.metadata,
+          }),
+          ...(gr4vyConfig.shippingDetailsId && {
+            shippingDetailsId: gr4vyConfig.shippingDetailsId,
+          }),
+          ...(gr4vyConfig.statementDescriptor && {
+            statementDescriptor: gr4vyConfig.statementDescriptor,
+          }),
+
+          // ── Connection options ────────────────────────────────────────────
+          ...(Object.keys(gr4vyConfig.connectionOptions || {}).length && {
+            connectionOptions: gr4vyConfig.connectionOptions,
+          }),
+
+          // ── UI ────────────────────────────────────────────────────────────
+          locale:            gr4vyConfig.locale,
+          ...(gr4vyConfig.fonts?.length && {
+            fonts:           gr4vyConfig.fonts,
+          }),
+          ...(Object.keys(gr4vyConfig.theme || {}).length && {
+            theme:           gr4vyConfig.theme,
+          }),
+
+          // ── Timeouts ──────────────────────────────────────────────────────
+          popupTimeout:      gr4vyConfig.popupTimeout,
+
+          // ── Device Fingerprint ────────────────────────────────────────────
+          // Only set antiFraudFingerprint when using custom mode.
+          // In automatic mode Gr4vy handles collection internally.
+          ...(gr4vyConfig.fingerprintMode === "custom" &&
+            fingerprint && { antiFraudFingerprint: fingerprint }),
+
+          // ── TAS – Token Authentication Service ───────────────────────────
+          // Enables Mastercard cryptogram generation for Click to Pay tokens.
+          ...(gr4vyConfig.enableTAS && {
+            authenticate: {
+              checkout: true,
+            },
+          }),
+
+          // ── CAM – 3-D Secure / Card Authentication Method ─────────────────
+          ...(gr4vyConfig.enableCAM && {
+            threeDS: {
+              ...(gr4vyConfig.threeDSOptions?.authenticationIndicator && {
+                authenticationIndicator:
+                  gr4vyConfig.threeDSOptions.authenticationIndicator,
+              }),
+              ...(gr4vyConfig.threeDSOptions?.version && {
+                version: gr4vyConfig.threeDSOptions.version,
+              }),
+              ...(gr4vyConfig.threeDSOptions?.challengeSuppressionIndicator !==
+                undefined && {
+                challengeSuppressionIndicator:
+                  gr4vyConfig.threeDSOptions.challengeSuppressionIndicator,
+              }),
+            },
+          }),
+
+          // ── Callbacks ─────────────────────────────────────────────────────
+          onBeforeTransaction: async function (params) {
+            log("onBeforeTransaction", params);
+            const override = await gr4vyConfig.onBeforeTransaction(params);
+            return override;
+          },
+
+          onComplete: function (params) {
+            log("onComplete", params);
+            document.getElementById("loader").style.display = "none";
+
+            const { transaction } = params;
+            const succeeded = [
+              "capture_succeeded",
+              "authorization_succeeded",
+              "capture_pending",
+            ].includes(transaction?.status);
+
+            if (succeeded) {
+              showStatus(
+                "Payment successful! Transaction ID: " + transaction.id,
+                "success"
+              );
+            } else {
+              showStatus(
+                "Payment failed. Status: " + (transaction?.status || "unknown"),
+                "error"
+              );
+            }
+
+            gr4vyConfig.onComplete(params);
+          },
+
+          onEvent: function (event) {
+            if (event.type !== "formChange") {
+              // Filter high-frequency formChange events from debug log
+              log("event:" + event.type, event);
+            }
+            if (event.type === "embedLoaded") {
+              document.getElementById("loader").style.display = "none";
+            }
+            gr4vyConfig.onEvent(event);
+          },
+        };
+
+        return options;
+      }
+
+      // ════════════════════════════════════════════════════════════════════════
+      // Initialise
+      // ════════════════════════════════════════════════════════════════════════
+
+      async function init() {
+        renderOrderSummary();
+        renderFeatureBadges();
+
+        log("Gr4vy Click to Pay – initialising", {
+          gr4vyId:     gr4vyConfig.gr4vyId,
+          environment: gr4vyConfig.environment,
+          amount:      gr4vyConfig.amount,
+          currency:    gr4vyConfig.currency,
+          country:     gr4vyConfig.country,
+          features: {
+            fingerprintMode: gr4vyConfig.fingerprintMode,
+            enableTAS:       gr4vyConfig.enableTAS,
+            enableCAM:       gr4vyConfig.enableCAM,
+          },
+        });
+
+        // 1. Collect / resolve device fingerprint
+        const fingerprint = await resolveFingerprint();
+
+        // 2. Build the final options object
+        const embedOptions = await buildEmbedOptions(fingerprint);
+        log("Embed options (redacted token)", {
+          ...embedOptions,
+          token: embedOptions.token ? "[REDACTED]" : undefined,
+        });
+
+        // 3. Guard: SDK must be loaded
+        if (typeof window.gr4vy === "undefined" || typeof window.gr4vy.setup !== "function") {
+          const msg = "Gr4vy SDK not loaded. Check the CDN <script> tag.";
+          log("ERROR", msg);
+          showStatus(msg, "error");
+          document.getElementById("loader").style.display = "none";
+          return;
+        }
+
+        // 4. Mount the embed
+        try {
+          const embed = window.gr4vy.setup(embedOptions);
+          log("Embed mounted successfully");
+
+          // Expose for debugging from the browser console
+          window._gr4vyEmbed = embed;
+        } catch (err) {
+          log("ERROR mounting embed", { message: err.message, stack: err.stack });
+          showStatus("Failed to initialise payment form: " + err.message, "error");
+          document.getElementById("loader").style.display = "none";
+        }
+      }
+
+      // ════════════════════════════════════════════════════════════════════════
+      // Boot
+      // ════════════════════════════════════════════════════════════════════════
+
+      document.addEventListener("DOMContentLoaded", init);
+    </script>
+  </body>
+</html>
